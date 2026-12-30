@@ -1,0 +1,101 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: setup xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: show xcode version
+        run: xcodebuild -version
+
+      - name: install ldid
+        run: brew install ldid
+
+      - name: build
+        run: |
+          chmod +x scripts/build_ipa.sh
+          ./scripts/build_ipa.sh
+
+      - name: upload artifact (PR only)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unlockstore-ipa
+          path: |
+            build/UnlockStore.ipa
+            build/xcodebuild.log
+
+      - name: upload release ipa
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ipa
+          path: build/UnlockStore.ipa
+
+  release:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: download ipa
+        uses: actions/download-artifact@v4
+        with:
+          name: release-ipa
+          path: build/
+
+      - name: write release notes
+        run: |
+          COMMIT_MSG=$(git log -1 --pretty=format:"%s (%h)")
+          cat <<EOF > release_notes.txt
+          # UnlockStore v1.0.0
+
+          Official release build for **UnlockStore** — Alternative Marketplace Enabler for iOS.
+
+          Latest update:
+          - ${COMMIT_MSG}
+          EOF
+
+      - name: publish official release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --title "UnlockStore $TAG" \
+              --notes-file release_notes.txt \
+              --prerelease=false \
+              --latest
+          else
+            gh release create "$TAG" \
+              --title "UnlockStore $TAG" \
+              --notes-file release_notes.txt \
+              --latest
+          fi
+
+          gh release upload "$TAG" build/UnlockStore.ipa --clobber
