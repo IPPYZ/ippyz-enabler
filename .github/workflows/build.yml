@@ -72,7 +72,7 @@ jobs:
         run: |
           COMMIT_MSG=$(git log -1 --pretty=format:"%s (%h)")
           cat <<EOF > release_notes.txt
-          # UnlockStore v1.0.0
+          # UnlockStore v1.1.0
 
           Official release build for **UnlockStore** — Alternative Marketplace Enabler for iOS.
 
@@ -84,7 +84,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.0"
+          TAG="v1.1.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" \
               --title "UnlockStore $TAG" \
